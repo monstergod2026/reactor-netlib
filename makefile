@@ -1,4 +1,4 @@
-Main:Main.cc
+Main:Main.cc Channel.cc
 	g++ -o $@ $^ -std=c++17
 .PHONY:clean
 clean:

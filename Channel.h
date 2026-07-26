@@ -1,6 +1,9 @@
 #pragma once
-#include "Epoll.hpp"
+#include "err.hpp"
+#include "log.hpp"
 #include <functional>
+#include <sys/epoll.h>
+
 namespace my_server
 {
 using funt_t = std::function<void()>;
@@ -12,7 +15,10 @@ public:
 
     void setReadCallback(funt_t cb);
     void enableReading(int epollFd);
+    void disableReading(int epollFd);
     void handleEvent();
+    int fd() const;
+    void setRevents(int revents);
 
 private:
     int _fd;
