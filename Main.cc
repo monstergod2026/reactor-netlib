@@ -1,5 +1,5 @@
 
-#include "Epoll_v1.hpp"
+#include "EventLoop.hpp"
 #include <memory>
 
 // int main()
@@ -13,9 +13,9 @@
 int main()
 {
     int port = 8080; // 你想监听的端口
-    std::unique_ptr<Epoll> epollInstance = std::make_unique<Epoll>(port);
+    std::unique_ptr<EventLoop> epollInstance = std::make_unique<EventLoop>(port);
 
-        epollInstance->run();
+    epollInstance->Loop();
     return 0;
 }
 

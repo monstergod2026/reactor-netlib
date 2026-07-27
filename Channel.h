@@ -14,11 +14,13 @@ public:
     ~Channel();
 
     void setReadCallback(funt_t cb);
-    void enableReading(int epollFd);
-    void disableReading(int epollFd);
+    void disableReading();
     void handleEvent();
     int fd() const;
     void setRevents(int revents);
+    int events() const { return _events; }
+    void setRegistered(bool registered) { _isRegistered = registered; }
+    bool isRegistered() const { return _isRegistered; }
 
 private:
     int _fd;

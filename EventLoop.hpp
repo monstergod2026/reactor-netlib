@@ -1,42 +1,34 @@
 #pragma once
 #include "Channel.h"
+#include "Poller.hpp"
 #include "Sock.hpp"
 #include <memory>
 #include <sys/epoll.h>
 #include <unordered_map>
-const int MAX_EVENTS = 10;
+#include <vector>
+
 using namespace my_server;
 using namespace std;
-class Epoll
+class EventLoop
 {
 public:
-    Epoll(int port = 8080)
-        : epoll_fd(-1)
+    EventLoop(int port = 8080)
+        : _port(port)
         , sock(std::make_unique<Sock>(port))
-        , port(port)
+        , poller_(std::make_unique<Poller>())
     {
-        //新版写法 目前推荐写法
-        epoll_fd = epoll_create1(0);
 
-        //旧版写法 目前不推荐使用 因为已经放弃使用
-        // epoll_fd = epoll_create(128);
-
-        if (epoll_fd == -1)
-        {
-            logMessage("Failed to create epoll instance");
-            exit(EPOLL_CREATE_ERROR);
-        }
-
-        listenChannel = std::make_unique<Channel>(sock->getSockfd());
+        listenChannel = make_unique<Channel>(sock->getSockfd());
 
         listenChannel->setReadCallback(
-            [&]()
+            [this]()
             {
                 // accept 逻辑，创建 clientChannel，调用 enableReading
-                int fd = sock->Accept();
+                int fd = this->sock->Accept();
                 if (fd < 0)
                 {
                     logMessage("Failed to accept new connection");
+                    return;
                 }
                 SetNonBlock(fd); // 设置新连接为非阻塞模式
 
@@ -52,14 +44,16 @@ public:
                         {
                             if (!(errno == EAGAIN || errno == EWOULDBLOCK))
                             {
-                                removeChannel(fd);
+                                removeChannel(clientChannel);
+                                return;
                             }
                         }
                         else if (bytesRead == 0)
                         {
                             // 客户端关闭连接
                             logMessage("Client disconnected");
-                            removeChannel(fd);
+                            removeChannel(clientChannel);
+                            return;
                         }
                         else
                         {
@@ -75,7 +69,8 @@ public:
                             {
                                 if (!(errno == EAGAIN || errno == EWOULDBLOCK))
                                 {
-                                    removeChannel(fd);
+                                    removeChannel(clientChannel);
+                                    return;
                                 }
                             }
                             else if ((size_t)len < response.length())
@@ -86,69 +81,80 @@ public:
                             }
                         }
                     });
-                clientChannel->enableReading(epoll_fd);
+                this->poller_->addChannel(clientChannel);
             });
 
-        listenChannel->enableReading(epoll_fd);
+        poller_->addChannel(listenChannel.get());
     }
 
-    ~Epoll() { close(epoll_fd); }
+    ~EventLoop() { remove(); }
 
     void HandleEvents(int n)
     {
         for (int i = 0; i < n; ++i)
         {
-            Channel* ch = static_cast<Channel*>(events[i].data.ptr);
-            ch->setRevents(events[i].events);
+            Channel* ch = static_cast<Channel*>(poller_->getEvents()[i].data.ptr);
+            ch->setRevents(poller_->getEvents()[i].events);
             ch->handleEvent();
         }
     }
+    void Start(int timeout)
+    {
+        int n = poller_->poll(timeout);
 
-    void run()
+        if (n == -1)
+        {
+            logMessage("epoll_wait failed");
+            exit(EPOLL_WAIT_ERROR);
+        }
+        switch (n)
+        {
+        case 0:
+            // 没有事件发生，继续等待
+            break;
+        case -1:
+            // 处理错误或超时
+            break;
+        default:
+            HandleEvents(n);
+            break;
+        }
+    }
+    void Loop()
     {
         int timeout = -1; // 无限等待
+
         while (true)
         {
-
-            int n = epoll_wait(epoll_fd, events, MAX_EVENTS, timeout);
-            if (n == -1)
-            {
-                logMessage("epoll_wait failed");
-                exit(EPOLL_WAIT_ERROR);
-            }
-
-            switch (n)
-            {
-            case 0:
-                // 没有事件发生，继续等待
-                break;
-            case -1:
-                // 处理错误或超时
-                break;
-            default:
-                HandleEvents(n);
-                break;
-            }
+            Start(timeout);
+            remove();
         }
     }
-    void removeChannel(int fd)
+    // void updateChannel(Channel* channel) {}
+    void remove()
     {
-        epoll_ctl(epoll_fd, EPOLL_CTL_DEL, fd, nullptr);
-        close(fd);
-        auto it = clientChannels.find(fd);
-        if (it != clientChannels.end())
+        for (auto e : pendingRemovals)
         {
-            delete it->second;        // 释放 Channel 对象
-            clientChannels.erase(it); // 从 map 移除
+            int fd = e->fd();
+            poller_->removeChannel(e);
+            auto it = clientChannels.find(fd);
+            if (it != clientChannels.end())
+            {
+                delete it->second;        // 释放 Channel 对象
+                clientChannels.erase(it); // 从 map 移除
+            }
+            close(fd);
         }
+        pendingRemovals.clear();
     }
+    void removeChannel(Channel* Channel) { pendingRemovals.push_back(Channel); }
 
 private:
-    int epoll_fd;
-    int port;
-    std::unique_ptr<Sock> sock;
-    std::unique_ptr<Channel> listenChannel;
-    epoll_event events[MAX_EVENTS];
+    int _port;
+    unique_ptr<Sock> sock;
+    unique_ptr<Channel> listenChannel;
+    vector<Channel*> pendingRemovals;
+    unordered_map<int, my_server::Channel*> clientChannels;
 
-    std::unordered_map<int, my_server::Channel*> clientChannels;
+    unique_ptr<Poller> poller_;
 };
