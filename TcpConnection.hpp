@@ -6,7 +6,7 @@ class EventLoop;
 
 using namespace my_server;
 using func_msg = function<void(char*, ssize_t)>;
-using func_close = function<void(Channel*)>;
+using func_close = function<void()>;
 class TcpConnection
 {
 public:
@@ -25,7 +25,7 @@ public:
                 {
                     if (!(errno == EAGAIN || errno == EWOULDBLOCK))
                     {
-                        CloseCallback_(this->clientChannel_);
+                        CloseCallback_();
                         return;
                     }
                 }
@@ -33,7 +33,7 @@ public:
                 {
                     // 客户端关闭连接
                     logMessage("Client disconnected");
-                    CloseCallback_(this->clientChannel_);
+                    CloseCallback_();
                     return;
                 }
                 else
@@ -42,38 +42,17 @@ public:
 
                     MessageCallback_(buffer, bytesRead);
                 }
-                // std::cout << std::endl;
-                // std::cout.write(buffer, bytesRead);
-
-                // 写入
-                // std::string response = "server received: " + std::string(buffer);
-
-                // int len = send(fd, response.c_str(), response.length(), 0);
-                // if (len < 0)
-                // {
-                //     if (!(errno == EAGAIN || errno == EWOULDBLOCK))
-                //     {
-                //         CloseCallback_(this->clientChannel_);
-                //         return;
-                //     }
-                // }
-                // else if ((size_t)len < response.length())
-                // {
-
-                //     logMessage("Partial send: sent " + std::to_string(len) + " of " +
-                //                std::to_string(response.length()));
-                // }
             });
     }
 
-    void Send(string& response)
+    void Send(const string& response)
     {
         int len = send(fd_, response.c_str(), response.length(), 0);
         if (len < 0)
         {
             if (!(errno == EAGAIN || errno == EWOULDBLOCK))
             {
-                CloseCallback_(this->clientChannel_);
+                CloseCallback_();
                 return;
             }
         }
@@ -83,13 +62,38 @@ public:
             logMessage("Partial send: sent " + std::to_string(len) + " of " + std::to_string(response.length()));
         }
     }
+    int fd() { return fd_; }
+    Channel* getChannel() { return clientChannel_; }
     void setMessageCallback(func_msg cb) { MessageCallback_ = cb; }
     void setCloseCallback(func_close cb) { CloseCallback_ = cb; }
+    void setonConnection(func_close cb) { onConnection_ = cb; }
+    void setonClose(func_close cb) { onClose_ = cb; }
+    void onClose()
+    {
+        if (onClose_)
+        {
+            onClose_();
+        }
+    }
 
+    void onConnection()
+    {
+        if (onConnection_)
+        {
+            onConnection_();
+        }
+    }
+    ~TcpConnection()
+    {
+        delete clientChannel_;
+        close(fd_);
+    }
     // private
-public:
+private:
     int fd_;
     Channel* clientChannel_;
     func_msg MessageCallback_;
     func_close CloseCallback_;
+    func_close onConnection_;
+    func_close onClose_;
 };

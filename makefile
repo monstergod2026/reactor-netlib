@@ -1,5 +1,5 @@
-Main:Main.cc Channel.cc
+reactor_server:Main.cc Channel.cc
 	g++ -o $@ $^ -std=c++17 -Wall -Wextra -pedantic
 .PHONY:clean
 clean:
-	rm -f Main
+	rm -f reactor_server

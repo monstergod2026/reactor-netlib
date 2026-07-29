@@ -1,3 +1,5 @@
+
+#pragma once
 #include "Channel.h"
 #include "EventLoop_v2.hpp"
 #include "Sock.hpp"

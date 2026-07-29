@@ -3,11 +3,13 @@
 #include "Channel.h"
 #include "Poller.hpp"
 #include "Sock.hpp"
-
+#include "TcpConnection.hpp"
 #include <memory>
 #include <sys/epoll.h>
 #include <unordered_map>
 #include <vector>
+using RemoveCallBack = function<void()>;
+using PendingFunctor = function<void()>;
 using namespace my_server;
 using namespace std;
 class EventLoop
@@ -63,7 +65,11 @@ public:
     }
     // void updateChannel(Channel* channel) {}
 
-    void addChannel(Channel* ch) { poller_->addChannel(ch); }
+    void addChannel(Channel* ch)
+    {
+        clientConnections[ch->fd()] = ch;
+        poller_->addChannel(ch);
+    }
     void updateChannel(Channel* ch) { poller_->updateChannel(ch); }
     void removeChannel(Channel* ch) { poller_->removeChannel(ch); }
     void remove()
@@ -72,21 +78,28 @@ public:
         {
             int fd = e->fd();
             removeChannel(e);
-            auto it = clientChannels.find(fd);
-            if (it != clientChannels.end())
+            auto it = clientConnections.find(fd);
+            if (it != clientConnections.end())
             {
-                delete it->second;        // 释放 Channel 对象
-                clientChannels.erase(it); // 从 map 移除
+                clientConnections.erase(it); // 从 map 移除
             }
-            close(fd);
         }
         pendingRemovals.clear();
+
+        for (auto e : pendingfunctors_)
+        {
+            e();
+        }
+        pendingfunctors_.clear();
     }
-    void deleteChannel(Channel* Channel) { pendingRemovals.push_back(Channel); }
+    void deleteChannel(Channel* ch) { pendingRemovals.push_back(ch); }
+    void SetRemoveCallBack(RemoveCallBack cb) { pendingfunctors_.push_back(cb); }
 
 private:
     vector<Channel*> pendingRemovals;
-    unordered_map<int, my_server::Channel*> clientChannels;
+    unordered_map<int, Channel*> clientConnections;
 
     unique_ptr<Poller> poller_;
+    // RemoveCallBack removecallback_;
+    vector<PendingFunctor> pendingfunctors_;
 };
