@@ -1,8 +1,8 @@
+#pragma once
 #include "Channel.h"
 #include "EventLoop_v2.hpp"
 #include <functional>
 #include <memory>
-class EventLoop;
 
 using namespace my_server;
 using func_msg = function<void(char*, ssize_t)>;
@@ -10,9 +10,10 @@ using func_close = function<void()>;
 class TcpConnection
 {
 public:
-    TcpConnection(int fd)
+    TcpConnection(int fd, EventLoop* loop)
         : fd_(fd)
         , clientChannel_(new Channel(fd))
+        , loop_(loop)
     {
 
         clientChannel_->setReadCallback(
@@ -43,11 +44,26 @@ public:
                     MessageCallback_(buffer, bytesRead);
                 }
             });
+        clientChannel_->SetWriteCallback([this]() { this->SendMessage(); }
+
+        );
     }
 
     void Send(const string& response)
     {
-        int len = send(fd_, response.c_str(), response.length(), 0);
+        if (outputBuffer_.size() > 0)
+        {
+            outputBuffer_ += response;
+        }
+        else
+        {
+            outputBuffer_ += response;
+            SendMessage();
+        }
+    }
+    void SendMessage()
+    {
+        int len = send(fd_, outputBuffer_.c_str(), outputBuffer_.length(), MSG_NOSIGNAL);
         if (len < 0)
         {
             if (!(errno == EAGAIN || errno == EWOULDBLOCK))
@@ -55,11 +71,22 @@ public:
                 CloseCallback_();
                 return;
             }
+            clientChannel_->enableWriting();
+            loop_->updateChannel(clientChannel_);
         }
-        else if ((size_t)len < response.length())
+        else if ((size_t)len < outputBuffer_.length())
         {
 
-            logMessage("Partial send: sent " + std::to_string(len) + " of " + std::to_string(response.length()));
+            logMessage("Partial send: sent " + std::to_string(len) + " of " + std::to_string(outputBuffer_.length()));
+            outputBuffer_ = outputBuffer_.substr(len);
+            clientChannel_->enableWriting();
+            loop_->updateChannel(clientChannel_);
+        }
+        else
+        {
+            outputBuffer_.clear();
+            clientChannel_->disableWriting();
+            loop_->updateChannel(clientChannel_);
         }
     }
     int fd() { return fd_; }
@@ -92,6 +119,8 @@ public:
 private:
     int fd_;
     Channel* clientChannel_;
+    EventLoop* loop_;
+    std::string outputBuffer_;
     func_msg MessageCallback_;
     func_close CloseCallback_;
     func_close onConnection_;

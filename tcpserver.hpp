@@ -1,5 +1,6 @@
 #pragma once
 #include "Acceptor.hpp"
+#include "TcpConnection.hpp"
 #include <unordered_map>
 using MessageCallback = function<void(TcpConnection* conn, const std::string& msg)>;
 
@@ -15,7 +16,7 @@ public:
         acceptor_->setnewConnectionCallback(
             [this](int fd)
             {
-                TcpConnection* clientConnection = new TcpConnection(fd);
+                TcpConnection* clientConnection = new TcpConnection(fd, this->loop_);
                 clientConnection->setCloseCallback(
                     [this, clientConnection]()
                     {

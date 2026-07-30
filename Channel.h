@@ -14,13 +14,16 @@ public:
     ~Channel();
 
     void setReadCallback(funt_t cb);
-    void disableReading();
+    void SetWriteCallback(funt_t cb);
+    // void disableReading();
     void handleEvent();
     int fd() const;
     void setRevents(int revents);
     int events() const { return _events; }
     void setRegistered(bool registered) { _isRegistered = registered; }
     bool isRegistered() const { return _isRegistered; }
+    void enableWriting() { _events |= EPOLLOUT; }
+    void disableWriting() { _events &= ~EPOLLOUT; }
 
 private:
     int _fd;
@@ -28,5 +31,6 @@ private:
     int _revents;
     bool _isRegistered;
     funt_t _readCallback;
+    funt_t writecallback_;
 };
 } // namespace my_server
