@@ -1,6 +1,6 @@
-#include "Acceptor.hpp"
-#include "EventLoop_v2.hpp"
-#include "tcpserver.hpp"
+#include "acceptor.hpp"
+#include "event_loop.hpp"
+#include "tcp_server.hpp"
 #include <memory>
 
 // int main()
@@ -21,8 +21,8 @@
 //                     string response = "server received: " + std::string(buffer, bytesRead);
 //                     clientConnection->Send(response); //发送
 //                 });
-//             clientConnection->setonConnection([]() { logMessage("连接建立"); });
-//             clientConnection->setonClose([]() { logMessage("断开连接"); });
+//             clientConnection->setonConnection([]() { LogMessage("连接建立"); });
+//             clientConnection->setonClose([]() { LogMessage("断开连接"); });
 //             //注册
 
 //             clientConnection->onConnection();

@@ -1,5 +1,5 @@
 #pragma once
-enum errorcode
+enum ErrorCode
 {
     SOCKET_FCNTL_ERROR = 1,
     SOCKET_CREATE_ERROR,
@@ -12,7 +12,7 @@ enum errorcode
     EPOLL_WAIT_ERROR,
 };
 
-enum loglevel
+enum LogLevel
 {
     Debug = 0,
     Info,
