@@ -8,7 +8,7 @@ using my_server::Channel;
 #include <memory>
 using DataCallback = std::function<void(const char*, ssize_t)>;
 using EventCallback = std::function<void()>;
-using MessageBoundary = std::function<std::string()>;
+using MessageBoundary = std::function<std::pair<bool, std::string>()>;
 using WriteCompleteCallback = std::function<void()>;
 class TcpConnection
 {
@@ -34,19 +34,19 @@ public:
         {
             if (input_buffer_.size() < 4)
             {
-                return std::string{};
+                return std::pair<bool, std::string>{false, std::string{}};
             }
             uint32_t body_len;
             memcpy(&body_len, input_buffer_.data(), 4);
             body_len = ntohl(body_len);
             if (body_len + 4 > input_buffer_.size())
             {
-                return std::string{};
+                return std::pair<bool, std::string>{false, std::string{}};
             }
 
-            line_ = input_buffer_.substr(4, body_len);
+            std::string line = input_buffer_.substr(4, body_len);
             input_buffer_.erase(0, 4 + body_len);
-            return line_;
+            return std::pair<bool, std::string>{true, line};
         };
         client_channel_->SetReadCallback(
             [this]()
@@ -68,7 +68,17 @@ public:
                     LogMessage("Client disconnected");
                     if (!input_buffer_.empty())
                     {
-                        message_callback_(input_buffer_.data(), input_buffer_.size());
+                        while (true)
+                        {
+                            std::pair<bool, std ::string> line_ = message_boundary_();
+                            if (!line_.first)
+                            {
+                                LogMessage("残包被丢弃");
+                                break;
+                            }
+                            message_callback_(line_.second.data(), line_.second.size());
+                        }
+
                         input_buffer_.clear();
                     }
 
@@ -86,12 +96,12 @@ public:
                     }
                     while (true)
                     {
-                        line_ = message_boundary_();
-                        if (line_.empty())
+                        std::pair<bool, std ::string> line = message_boundary_();
+                        if (!line.first)
                         {
                             break;
                         }
-                        message_callback_(line_.data(), line_.size());
+                        message_callback_(line.second.data(), line.second.size());
                     }
                 }
             });
@@ -182,5 +192,4 @@ private:
     EventCallback on_close_;
     MessageBoundary message_boundary_;
     WriteCompleteCallback write_complete_callback_;
-    std::string line_;
 };

@@ -57,6 +57,19 @@ public:
 
     void Start() { loop_->Loop(); }
     void SetMessageCallback(MessageCallback message_callback) { message_callback_ = message_callback; }
+    ~TcpServer()
+    {
+        int i = 0;
+        for (auto e : tcp_conns_)
+        {
+            loop_->DeleteChannel(e.second->channel());
+            delete e.second;
+            i++;
+        }
+        tcp_conns_.clear();
+        std::string result = "退出了" + std::to_string(i) + "条活跃连接";
+        LogMessage(result);
+    }
 
 private:
     EventLoop* loop_;
