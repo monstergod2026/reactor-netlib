@@ -1,6 +1,4 @@
-using my_server::Channel;
 #pragma once
-
 #include "channel.hpp"
 using my_server::Channel;
 #include "poller.hpp"
@@ -37,6 +35,10 @@ public:
 
         if (n == -1)
         {
+            if (errno == EINTR)
+            {
+                return;
+            }
             LogMessage("epoll_wait failed");
             exit(EPOLL_WAIT_ERROR);
         }

@@ -48,6 +48,25 @@ public:
                 //注册
 
                 client_connection->OnConnection();
+                client_connection->SetMessageBoundary(
+                    [](std::string& input_buffer)
+                    {
+                        if (input_buffer.size() < 4)
+                        {
+                            return std::pair<bool, std::string>{false, std::string{}};
+                        }
+                        uint32_t body_len;
+                        memcpy(&body_len, input_buffer.data(), 4);
+                        body_len = ntohl(body_len);
+                        if (static_cast<size_t>(body_len) + 4 > input_buffer.size())
+                        {
+                            return std::pair<bool, std::string>{false, std::string{}};
+                        }
+
+                        std::string line = input_buffer.substr(4, body_len);
+                        input_buffer.erase(0, 4 + body_len);
+                        return std::pair<bool, std::string>{true, line};
+                    });
                 this->loop_->AddChannel(client_connection->channel()); //先这样
                 this->tcp_conns_[fd] = client_connection;
             }
@@ -60,18 +79,17 @@ public:
     ~TcpServer()
     {
         int i = 0;
-        for (auto e : tcp_conns_)
+        for (auto& [fd, conn] : tcp_conns_)
         {
-            loop_->DeleteChannel(e.second->channel());
-            delete e.second;
             i++;
+            loop_->RemoveChannel(conn->channel()); // 直接 epoll_ctl DEL，不排队
+            delete conn;
         }
-        tcp_conns_.clear();
         std::string result = "退出了" + std::to_string(i) + "条活跃连接";
         LogMessage(result);
     }
 
-private:
+private:    
     EventLoop* loop_;
     std::unique_ptr<Acceptor> acceptor_;
     std::unordered_map<int, TcpConnection*> tcp_conns_;

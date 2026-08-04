@@ -1,4 +1,3 @@
-using my_server::Channel;
 #pragma once
 #include "channel.hpp"
 using my_server::Channel;
@@ -8,7 +7,7 @@ using my_server::Channel;
 #include <memory>
 using DataCallback = std::function<void(const char*, ssize_t)>;
 using EventCallback = std::function<void()>;
-using MessageBoundary = std::function<std::pair<bool, std::string>()>;
+using MessageBoundary = std::function<std::pair<bool, std::string>(std::string&)>;
 using WriteCompleteCallback = std::function<void()>;
 class TcpConnection
 {
@@ -30,24 +29,24 @@ public:
         //     return line;
         // };
 
-        message_boundary_ = [this]()
-        {
-            if (input_buffer_.size() < 4)
-            {
-                return std::pair<bool, std::string>{false, std::string{}};
-            }
-            uint32_t body_len;
-            memcpy(&body_len, input_buffer_.data(), 4);
-            body_len = ntohl(body_len);
-            if (body_len + 4 > input_buffer_.size())
-            {
-                return std::pair<bool, std::string>{false, std::string{}};
-            }
+        // message_boundary_ = [this](std::string& input_buffer)
+        // {
+        //     if (input_buffer.size() < 4)
+        //     {
+        //         return std::pair<bool, std::string>{false, std::string{}};
+        //     }
+        //     uint32_t body_len;
+        //     memcpy(&body_len, input_buffer.data(), 4);
+        //     body_len = ntohl(body_len);
+        //     if (body_len + 4 > input_buffer.size())
+        //     {
+        //         return std::pair<bool, std::string>{false, std::string{}};
+        //     }
 
-            std::string line = input_buffer_.substr(4, body_len);
-            input_buffer_.erase(0, 4 + body_len);
-            return std::pair<bool, std::string>{true, line};
-        };
+        //     std::string line = input_buffer.substr(4, body_len);
+        //     input_buffer.erase(0, 4 + body_len);
+        //     return std::pair<bool, std::string>{true, line};
+        // };
         client_channel_->SetReadCallback(
             [this]()
             {
@@ -58,7 +57,8 @@ public:
                 {
                     if (!(errno == EAGAIN || errno == EWOULDBLOCK))
                     {
-                        close_callback_();
+                        // close_callback_();
+                        this->Close();
                         return;
                     }
                 }
@@ -70,7 +70,7 @@ public:
                     {
                         while (true)
                         {
-                            std::pair<bool, std ::string> line_ = message_boundary_();
+                            std::pair<bool, std ::string> line_ = message_boundary_(input_buffer_);
                             if (!line_.first)
                             {
                                 LogMessage("残包被丢弃");
@@ -82,7 +82,7 @@ public:
                         input_buffer_.clear();
                     }
 
-                    close_callback_();
+                    this->Close();
                     return;
                 }
                 else
@@ -91,12 +91,13 @@ public:
                     input_buffer_.append(buffer, bytes_read); // 只做追加
                     if (input_buffer_.size() > 65536)
                     {
-                        close_callback_();
+                        // close_callback_();
+                        this->Close();
                         return;
                     }
                     while (true)
                     {
-                        std::pair<bool, std ::string> line = message_boundary_();
+                        std::pair<bool, std ::string> line = message_boundary_(input_buffer_);
                         if (!line.first)
                         {
                             break;
@@ -105,13 +106,17 @@ public:
                     }
                 }
             });
-        client_channel_->SetWriteCallback([this]() { this->SendMessage(); }
-
-        );
+        client_channel_->SetWriteCallback([this]() { this->SendMessage(); });
+        client_channel_->SetErrorCallback([this]() { this->Close(); });
     }
     void SetMessageBoundary(MessageBoundary cb) { message_boundary_ = cb; }
     void Send(const std::string& response)
     {
+        if (output_buffer_.size() > 65535)
+        {
+            this->Close();
+            return;
+        }
         if (output_buffer_.size() > 0)
         {
             output_buffer_ += response;
@@ -129,7 +134,8 @@ public:
         {
             if (!(errno == EAGAIN || errno == EWOULDBLOCK))
             {
-                close_callback_();
+                // close_callback_();
+                this->Close();
                 return;
             }
             client_channel_->EnableWriting();
@@ -167,6 +173,14 @@ public:
         }
     }
 
+    void Close()
+    {
+        if (closed_)
+            return;
+        closed_ = true;
+        if (close_callback_)
+            close_callback_();
+    }
     void OnConnection()
     {
         if (on_connection_)
@@ -186,6 +200,7 @@ private:
     EventLoop* loop_;
     std::string output_buffer_;
     std::string input_buffer_;
+    bool closed_ = false;
     DataCallback message_callback_;
     EventCallback close_callback_;
     EventCallback on_connection_;

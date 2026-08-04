@@ -1,4 +1,3 @@
-using my_server::Channel;
 #pragma once
 #include "channel.hpp"
 using my_server::Channel;
@@ -43,7 +42,7 @@ public:
         event.data.ptr = ch;
         if (epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, fd, &event) == -1)
         {
-            LogMessage("Failed to add fd to epoll");
+            LogMessage("Failed to update fd to epoll");
             exit(EPOLL_CTL_ERROR);
         }
     }

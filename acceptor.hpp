@@ -20,14 +20,19 @@ public:
         listen_channel_->SetReadCallback(
             [this]()
             {
-                int fd = this->sock_->Accept();
-                if (fd < 0)
+                while (true)
                 {
-                    LogMessage("Failed to accept new connection");
-                    return;
+                    int fd = this->sock_->Accept();
+                    if (fd < 0)
+                    {
+                        if (errno == EAGAIN || errno == EWOULDBLOCK)
+                            break; // 正常：队列已空
+                        LogMessage("accept error: " + std::to_string(errno));
+                        break; // 真错误：记日志退出
+                    }
+                    SetNonBlock(fd); // 设置新连接为非阻塞模式
+                    this->OnAccept(fd);
                 }
-                SetNonBlock(fd); // 设置新连接为非阻塞模式
-                this->OnAccept(fd);
             }
 
         );

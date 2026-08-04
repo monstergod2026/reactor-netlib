@@ -59,7 +59,8 @@ public:
         int client_fd = accept(sock_fd_, (struct sockaddr*)&client_addr, &client_len);
         if (client_fd < 0)
         {
-            LogMessage("Failed to accept connection");
+            if (errno != EAGAIN && errno != EWOULDBLOCK)
+                LogMessage("Failed to accept connection");
             return -1; // 返回 -1 表示接受连接失败
         }
         return client_fd;
