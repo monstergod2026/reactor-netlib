@@ -8,6 +8,8 @@ using my_server::Channel;
 #include <sys/epoll.h>
 #include <unordered_map>
 #include <vector>
+
+#include <atomic>
 using RemoveCallback = std::function<void()>;
 using PendingFunctor = std::function<void()>;
 class EventLoop
@@ -15,11 +17,12 @@ class EventLoop
 public:
     EventLoop()
         : poller_(std::make_unique<Poller>())
+        , quit_(false)
     {
     }
 
     ~EventLoop() { RunPending(); }
-
+    void Quit() { quit_.store(true); }
     void HandleEvents(int n)
     {
         for (int i = 0; i < n; ++i)
@@ -59,7 +62,7 @@ public:
     {
         int timeout = -1; // 无限等待
 
-        while (true)
+        while (!quit_.load())
         {
             Start(timeout);
             RunPending();
@@ -104,4 +107,5 @@ private:
     std::unique_ptr<Poller> poller_;
     // RemoveCallback removecallback_;
     std::vector<PendingFunctor> pending_functors_;
+    std::atomic<bool> quit_;
 };
